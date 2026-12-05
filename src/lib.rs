@@ -791,10 +791,15 @@ async fn main() {
                                     "room_dw_snow_zone" => globArrVal("flag[0]",1047),
                                     _ => 0.0
                                 });
+                                let mantle_outro = _instExist.update_infallible(match cur_room {
+                                    "room_shadowmantle" => match process.read::<i32>(mantleOutro_instCount) { Ok(1) => true, _ => false },
+                                    _ => false
+                                });
 
                                 {
                                     #![cfg(debug_assertions)]
                                     timer::set_variable_float("Flag",flag.current);
+                                    timer::set_variable("Mantle Outro",&mantle_outro.current.to_string());
                                 }
 
                                 if cur_room != prev_room {
@@ -819,7 +824,6 @@ async fn main() {
                                         ("room_board_1_sword_trees","room_dw_console_room") => "ch3_ice_key",
                                         ("room_board_dungeon_2","room_dw_console_room") => "ch3_shelter_key",
                                         ("room_board_preshadowmantle","room_shadowmantle") => "ch3_enter_mantle",
-                                        ("room_board_prepostshadowmantle","room_board_postshadowmantle") => "ch3_end_mantle",
                                         ("room_board_postshadowmantle","room_dw_console_room") => "ch3_exit_mantle",
                                         ("room_town_shelter","room_ed") => "ch3_ending_ost",
                                         _ => ""
@@ -827,6 +831,7 @@ async fn main() {
                                 } else {
                                     split(&settings,match cur_room {
                                         "room_dw_snow_zone_battle" if fightStart() => "ch3_enter_tenna",
+                                        "room_shadowmantle" if mantle_outro.changed_to(&true) => "ch3_end_mantle",
                                         "room_dw_snow_zone" if flag.bytes_changed_from(&0.0) => match flag.current {
                                             1.0 => "ch3_knight_win",
                                             2.0 => "ch3_knight_death",
