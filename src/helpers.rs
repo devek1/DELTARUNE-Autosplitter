@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use crate::{
     AC_Pauses, IL_Pauses, OST_LateCh2_Pauses, OST_Pauses, globalPtrs, ps32, title_tracker,
 };
@@ -5,22 +7,19 @@ use crate::{
     EngineVersion::{self, *},
     item_tracker, objs, ps64,
     settings::*,
-    varNames,
+    splits, varNames,
 };
 use asr::deep_pointer::DeepPointer;
 use asr::settings::Map;
 use asr::watcher::{Pair, Watcher};
 use asr::{Address, PointerSize, Process, string::ArrayCString, timer};
-use std::collections::HashSet;
 
 pub const fn arr_pos(i: u64) -> u64 {
     i * 0x10
 }
 
-pub async fn delay_split_frames(name: &str, frames: u32) -> &str {
-    for _ in 0..(2 * frames) {
-        asr::future::next_tick().await;
-    }
+pub async fn delay_split_frames(name: &str, frames: f64) -> &str {
+    asr::future::sleep(Duration::from_secs_f64(frames / 30.0)).await;
     name
 }
 
@@ -486,7 +485,7 @@ pub fn read_setting(key: &str) -> bool {
     }
 }
 
-pub fn start(auto_start: &AutoStart, splits: &mut HashSet<String>) {
+pub fn start(auto_start: &AutoStart) {
     match auto_start {
         AutoStart::AutoReset => {
             splits.clear();
@@ -508,7 +507,7 @@ pub fn start(auto_start: &AutoStart, splits: &mut HashSet<String>) {
 }
 
 //also does some handling for IGT pausing and unpausing to simplify code elsewhere
-pub fn split(splits: &mut HashSet<String>, settings: &Settings, name: &str, already_checked: bool) {
+pub fn split(settings: &Settings, name: &str, already_checked: bool) {
     if settings.ac_pause_timer {
         if name == "resume_igt" {
             timer::resume_game_time();

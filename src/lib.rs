@@ -13,9 +13,7 @@ use asr::{
     watcher::{Pair, Watcher},
 };
 use dashmap::{DashMap, DashSet};
-use lazy_static::lazy_static;
-use std::collections::HashSet;
-use std::fs::read;
+use std::{fs::read, sync::LazyLock};
 
 mod helpers;
 mod item_tracking;
@@ -56,15 +54,12 @@ enum EngineVersion {
     GM_LTS2022_0_3_104, //Ch1-5 v244/v247/v250 (everything from Ch1-4 v1.05 beta to now)
 }
 
-lazy_static! {
-    pub static ref varNames: DashMap<u32, String> = DashMap::<u32, String>::new();
-    pub static ref objs: DashMap<String, Address> = DashMap::<String, Address>::new();
-    pub static ref globalPtrs: DashMap<String, Address> = DashMap::<String, Address>::new();
-    pub static ref item_tracker: DashSet<Item> = DashSet::<Item>::new();
-    pub static ref title_tracker: DashSet<Title> = DashSet::<Title>::new();
-}
-
-//static mut proc : Mutex<Option<Process>> = Mutex::new(None);
+pub static varNames: LazyLock<DashMap<u32, String>> = LazyLock::new(|| DashMap::new());
+pub static objs: LazyLock<DashMap<String, Address>> = LazyLock::new(|| DashMap::new());
+pub static globalPtrs: LazyLock<DashMap<String, Address>> = LazyLock::new(|| DashMap::new());
+pub static item_tracker: LazyLock<DashSet<Item>> = LazyLock::new(|| DashSet::new());
+pub static title_tracker: LazyLock<DashSet<Title>> = LazyLock::new(|| DashSet::new());
+pub static splits: LazyLock<DashSet<String>> = LazyLock::new(|| DashSet::new());
 
 const n: &[u64] = &[0];
 
@@ -107,7 +102,6 @@ const OST_LateCh2_Pauses: [&str; 6] = [
 async fn main() {
     // TODO: Set up some general state and settings.
     let mut settings = Settings::register();
-    let mut splits = HashSet::<String>::new();
     //let mut item_tracker = HashSet::<Item>::new();
     asr::set_tick_rate(60.0);
 
@@ -536,21 +530,21 @@ async fn main() {
                         1 => {
                             if prev_room != cur_room && cur_room == "PLACE_CONTACT" {
                                 //tempVar = 0;
-                                start(&settings.auto_start,&mut splits);
+                                start(&settings.auto_start);
                             }
                         }
                         _ if prev_room == "PLACE_MENU" => {
                             let namer_event = _namer.update_infallible(objVar("DEVICE_NAMER","EVENT")); //get_obj_var::<f64>(&process,ps,&obj_addr_map,&stringsList,"DEVICE_NAMER","EVENT")
                             timer::set_variable_float("Namer Event",namer_event.current);
                             if !matches!(settings.start_on_prev,StartOnPrev::Exclusively) && namer_event.bytes_changed_to(&75.0) {
-                                start(&settings.auto_start,&mut splits);
+                                start(&settings.auto_start);
                             }
                             if !matches!(settings.start_on_prev,StartOnPrev::No) && namer_event.old != 75.0 && cur_room == match chapter {
                                 3 => "room_dw_couch_overworld_intro",
                                 4 => "room_cc_fountain",
                                 _ => "room_krisroom",
                             }  {
-                                start(&settings.auto_start,&mut splits);
+                                start(&settings.auto_start);
                             }
                         }
                         _ => ()
@@ -652,7 +646,7 @@ async fn main() {
 
                                 // Chapter 1 room change splits
                                 if room.current != room.old {
-                                    split(&mut splits, &settings, match (prev_room,cur_room) {
+                                    split(&settings, match (prev_room,cur_room) {
                                         ("room_krisroom","room_dark1") => "ch1_bedskip",
                                         ("room_insidecloset","room_dark1") => "ch1_school",
                                         ("room_dark7","room_dark_chase1") => "ch1_cliffs",
@@ -679,7 +673,7 @@ async fn main() {
                                         _ => ""
                                     },false);
                                 } else {
-                                    split(&mut splits,&settings,match cur_room {
+                                    split(&settings,match cur_room {
                                         "PLACE_CONTACT" if con.bytes_changed_from_to(&75.0,&76.0) => "ch1_contact",
                                         "room_castle_darkdoor" if con.bytes_changed_from_to(&7.0, &21.0) => "ch1_castle_town_door",
                                         "room_man" if msc.bytes_changed_to(&601.0) && choice.current == 0.0 => "ch1_egg",
@@ -724,7 +718,7 @@ async fn main() {
 
                                 //Chapter 2 room-change splits
                                 if cur_room != prev_room {
-                                    split(&mut splits, &settings, match (prev_room,cur_room) {
+                                    split(&settings, match (prev_room,cur_room) {
                                         ("PLACE_MENU","room_krisroom") if settings.ac_pause_timer => "resume_igt",
                                         ("PLACE_MENU",_) if settings.ac_pause_timer && settings.ac_unpause_loadsave => "resume_igt",
                                         ("room_krisroom","room_dw_cyber_intro_1") => "ch2_bedskip",
@@ -766,7 +760,7 @@ async fn main() {
 
                                     },false)
                                 } else {
-                                    split(&mut splits,&settings,match cur_room {
+                                    split(&settings,match cur_room {
                                           "room_dw_cyber_queen_boxing" if text_check.changed_to(&false) => "ch2_arcade_text",
                                           //"room_dw_cyber_queen_boxing" if plot.bytes_changed_to(&55.0) => delay_split_frames("ch2_arcade_text", 1).await,
                                           "room_dw_cyber_rollercoaster" if snd.old.matches("snd_queen_laugh_0") && snd.current.matches("snd_sussurprise") => "ch2_cyber_field",
@@ -804,7 +798,7 @@ async fn main() {
                                 }
 
                                 if cur_room != prev_room {
-                                    split(&mut splits,&settings,match (prev_room,cur_room) {
+                                    split(&settings,match (prev_room,cur_room) {
                                         ("PLACE_MENU","room_dw_couch_overworld_intro") if settings.ac_pause_timer => "resume_igt",
                                         ("PLACE_MENU",_) if settings.ac_pause_timer && settings.ac_unpause_loadsave => "resume_igt",
                                         ("room_dw_couch_overworld_intro" | "room_gameshowroom","room_board_gsa02_b0") => "ch3_enter_round1",
@@ -831,7 +825,7 @@ async fn main() {
                                         _ => ""
                                     },false);
                                 } else {
-                                    split(&mut splits,&settings,match cur_room {
+                                    split(&settings,match cur_room {
                                         "room_dw_snow_zone_battle" if fightStart() => "ch3_enter_tenna",
                                         "room_dw_snow_zone" if flag.bytes_changed_from(&0.0) => match flag.current {
                                             1.0 => "ch3_knight_win",
@@ -868,7 +862,7 @@ async fn main() {
                                 });
 
                                 if cur_room != prev_room {
-                                    split(&mut splits,&settings,match (prev_room,cur_room) {
+                                    split(&settings,match (prev_room,cur_room) {
                                         ("PLACE_MENU","room_cc_fountain") if settings.ac_pause_timer => "resume_igt",
                                         ("PLACE_MENU",_) if settings.ac_pause_timer && settings.ac_unpause_loadsave => "resume_igt",
                                         ("room_schooldoor" | "room_dw_church_knightclimb_post","room_dw_castle_area_1") => "ch4_enter_castle_town",
@@ -897,7 +891,7 @@ async fn main() {
                                         _ => ""
                                     },false);
                                 } else {
-                                    split(&mut splits,&settings,match cur_room {
+                                    split(&settings,match cur_room {
                                         "room_dw_castle_tv_zone_battle" if fightStart() => "ch4_start_mike",
                                         "room_dw_castle_tv_zone_battle" if fighting.current == 1.0 && con.bytes_changed_to(&18.0) => "ch4_beat_mike",
                                         "room_dw_church_jackenstein" if fightEnd() => "ch4_jackenstein",
@@ -933,7 +927,7 @@ async fn main() {
                                 });
 
                                 if prev_room != cur_room {
-                                    split(&mut splits,&settings,match (prev_room,cur_room) {
+                                    split(&settings,match (prev_room,cur_room) {
                                         ("PLACE_MENU","room_krisroom") if settings.ac_pause_timer => "resume_igt",
                                         ("PLACE_MENU",_) if settings.ac_pause_timer && settings.ac_unpause_loadsave => "resume_igt",
                                         ("room_schooldoor","room_dw_castle_area_1") => "ch5_enter_castle_town",
@@ -977,7 +971,7 @@ async fn main() {
                                         _ => ""
                                     },false);
                                 } else {
-                                    split(&mut splits,&settings,match cur_room {
+                                    split(&settings,match cur_room {
                                         "room_dw_garden_aqua" if fightEnd() => "ch5_aqua_end",
                                         "room_man" if choice.bytes_changed_from_to(&-1.0,&0.0) => "ch5_egg",
                                         "room_dw_cliff_sethaqua_battle" if fightEnd() => "ch5_beat_seth_aqua",
